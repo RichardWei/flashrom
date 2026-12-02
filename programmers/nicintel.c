@@ -9,7 +9,7 @@
 #include "flash.h"
 #include "programmer.h"
 #include "hwaccess_mmio.h"
-#include "hwaccess_physmap.h"
+#include "platform/physmap.h"
 #include "pcidev.h"
 #include "par_mmio.h"
 #include "log.h"

@@ -24,7 +24,7 @@
 #include "spi.h"
 #include "programmer.h"
 #include "hwaccess_mmio.h"
-#include "hwaccess_physmap.h"
+#include "platform/physmap.h"
 #include "platform/pci.h"
 #include "platform/udelay.h"
 #include "pcidev.h"

@@ -12,7 +12,7 @@
 #include "parallel.h"
 #include "flashchips.h"
 #include "programmer.h"
-#include "hwaccess_physmap.h"
+#include "platform/physmap.h"
 #include "chipdrivers.h"
 #include "erasure_layout.h"
 #include "platform/udelay.h"

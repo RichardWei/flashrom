@@ -10,7 +10,7 @@
 #include "flash.h"
 #include "programmer.h"
 #include "coreboot_tables.h"
-#include "hwaccess_physmap.h"
+#include "platform/physmap.h"
 #include "log.h"
 #include <unistd.h>
 #include <stdio.h>

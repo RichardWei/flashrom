@@ -14,7 +14,7 @@
 #include "platform/string.h"
 #include <errno.h>
 #include "flash.h"
-#include "hwaccess_physmap.h"
+#include "platform/physmap.h"
 #include "log.h"
 
 #if !defined(__LIBPAYLOAD__)

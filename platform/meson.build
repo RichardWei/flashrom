@@ -82,6 +82,11 @@ cargs += ['-DCONFIG_DELAY_MINIMUM_SLEEP_US=@0@'.format(
   get_option('delay_minimum_sleep_us')
 )]
 
+# Physical memory mapping
+dep_platform_physmap = declare_dependency(
+  sources : files('physmap.c'),
+)
+
 # x86 MSR
 # MSRs only exist on x86, other CPUs get an empty dependency
 if ['x86', 'x86_64'].contains(host_machine.cpu_family())

@@ -5,7 +5,7 @@
 
 #include "programmer.h"
 #include "hwaccess_mmio.h"
-#include "hwaccess_physmap.h"
+#include "platform/physmap.h"
 
 static void internal_chip_writeb(const struct flashctx *flash, uint8_t val,
 				 chipaddr addr)
