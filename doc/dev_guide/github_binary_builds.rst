@@ -49,7 +49,7 @@ programmers.
 Linux and Windows run the unit tests using GNU linker wrapping, which is not
 available with the macOS linker. Every job smoke-tests the packaged CLI using
 ``--version``; Windows clears the toolchain from PATH first, and macOS checks
-that bundled binaries no longer reference Homebrew libraries. These checks
+that bundled binaries load their runtime libraries from the archive. These checks
 do not test physical programmers.
 
 Releases
@@ -69,7 +69,8 @@ Assets are not overwritten. If an upload partially fails, remove any assets
 uploaded by that attempt before rerunning the upload job.
 
 CI packages append the commit ID to their version. Packages include the source
-commit ID, Meson options and license information. The macOS and Windows builds
-bundle package-manager libraries and include dependency notices/provenance;
+commit ID, Meson options and license information. The macOS builds compile libusb, libftdi1 and OpenSSL 3 from source using
+MacPorts. macOS and Windows packages include bundled libraries and dependency
+notices;
 Linux relies on distribution packages. Dependency versions follow the runner's
 package repositories, so rebuilding a tag later is not bit-for-bit reproducible.

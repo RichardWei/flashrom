@@ -15,7 +15,7 @@ jobs:
   build:
     name: ${{ matrix.platform }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+    timeout-minutes: ${{ startsWith(matrix.platform, 'macos-') && 120 || 30 }}
     strategy:
       fail-fast: false
       matrix:
@@ -59,12 +59,28 @@ jobs:
             libcmocka-dev libpci-dev libusb-1.0-0-dev libftdi1-dev \
             libjaylink-dev libssl-dev
 
+      - name: Set up MacPorts
+        if: runner.os == 'macOS'
+        run: bash scripts/setup-macports.sh
+
       - name: Install macOS dependencies
         if: runner.os == 'macOS'
         run: |
-          brew install meson ninja pkgconf libusb libftdi openssl@3 dylibbundler
-          echo "PKG_CONFIG_PATH=$(brew --prefix openssl@3)/lib/pkgconfig" >> "$GITHUB_ENV"
-          echo "MACOSX_DEPLOYMENT_TARGET=15.0" >> "$GITHUB_ENV"
+          sudo /opt/local/bin/port -N -s -k install openssl3 libusb
+          sudo /opt/local/bin/port -N install meson ninja pkgconfig cmake dylibbundler
+          sudo /opt/local/bin/port -N -s -k install libftdi1
+          export PKG_CONFIG_PATH=
+          export PKG_CONFIG_LIBDIR=/opt/local/libexec/openssl3/lib/pkgconfig:/opt/local/lib/pkgconfig:/opt/local/share/pkgconfig
+          for package in libusb-1.0 libftdi1 libcrypto; do
+            pcdir=$(pkg-config --variable=pcfiledir "$package")
+            [[ "$pcdir" == /opt/local/* ]]
+            pkg-config --modversion "$package"
+          done
+          {
+            echo "PKG_CONFIG_PATH="
+            echo "PKG_CONFIG_LIBDIR=$PKG_CONFIG_LIBDIR"
+            echo "MACOSX_DEPLOYMENT_TARGET=15.0"
+          } >> "$GITHUB_ENV"
 
       - name: Install Windows dependencies
         if: runner.os == 'Windows'

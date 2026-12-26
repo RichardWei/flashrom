@@ -212,11 +212,14 @@ jobs:
           VERSION=$(head -n 1 VERSION)
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
 
+      - name: Set up MacPorts
+        run: bash scripts/setup-macports.sh
+
       - name: Install build tools and compile libusb
         run: |
           set -euo pipefail
           test "$(uname -m)" = x86_64
-          brew install meson ninja pkgconf
+          sudo /opt/local/bin/port -N install meson ninja pkgconfig
           prefix="$RUNNER_TEMP/flashrom-macos-deps"
           bash scripts/build-macos-deps.sh "$prefix"
           export PKG_CONFIG_PATH=
