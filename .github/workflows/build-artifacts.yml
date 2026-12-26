@@ -225,6 +225,7 @@ jobs:
           export PKG_CONFIG_PATH=
           export PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig"
           test "$(pkg-config --variable=pcfiledir libusb-1.0)" = "$PKG_CONFIG_LIBDIR"
+          test -f "$prefix/lib/libusb-1.0.a"
           pkg-config --modversion libusb-1.0
           {
             echo "MACOS_DEPS_PREFIX=$prefix"
@@ -240,8 +241,7 @@ jobs:
           set -euxo pipefail
           meson setup builddir \
             -Dprogrammer=ch347_spi \
-            -Drpmc=disabled -Dcrypto=disabled \
-            -Ddefault_library=static \
+            -Dprefer_static=true \
             -Dtests=disabled -Ddocumentation=disabled -Dman-pages=disabled
 
       - name: Build original CLI
@@ -254,7 +254,7 @@ jobs:
           set -euxo pipefail
           meson setup builddir-shared \
             -Dprogrammer=ch347_spi \
-            -Drpmc=disabled -Dcrypto=disabled \
+            -Dprefer_static=true \
             -Ddefault_library=shared \
             -Dcli_link_mode=shared \
             -Dtests=disabled -Ddocumentation=disabled -Dman-pages=disabled
@@ -295,12 +295,14 @@ jobs:
           otool -L "$package/flashrom" | grep -F '@executable_path/libflashrom.1.dylib'
           nm -gU "$package/libflashrom.1.dylib" | grep -F '_flashrom_init'
           nm -gU "$package/libflashrom.1.dylib" | grep -F '_flashrom_image_read'
-          bash scripts/bundle-macos-libusb.sh "$package" "$package/libflashrom.1.dylib"
-          python3 .github/scripts/verify-release.py macos --max-deployment-target "$MACOSX_DEPLOYMENT_TARGET" "$package/flashrom" "$package/libflashrom.1.dylib" "$package/libusb-1.0.0.dylib"
+          mkdir -p "$package/licenses/libusb"
+          cp "$MACOS_DEPS_PREFIX/share/libusb-release/"* "$package/licenses/libusb/"
+          python3 .github/scripts/verify-release.py macos --max-deployment-target "$MACOSX_DEPLOYMENT_TARGET" "$package/flashrom" "$package/libflashrom.1.dylib"
           env -u DYLD_LIBRARY_PATH -u DYLD_FALLBACK_LIBRARY_PATH "$package/flashrom" --version
           (cd "$package" && ditto -c -k --sequesterRsrc . "../flashrom-macos-intel-shared-${VERSION}.zip")
           mkdir -p builddir-shared/verify-shared
           ditto -x -k "${package}.zip" builddir-shared/verify-shared
+          test "$(find builddir-shared/verify-shared -name '*.dylib' -print)" = "builddir-shared/verify-shared/libflashrom.1.dylib"
           env -u DYLD_LIBRARY_PATH -u DYLD_FALLBACK_LIBRARY_PATH builddir-shared/verify-shared/flashrom --version
           env -u DYLD_LIBRARY_PATH -u DYLD_FALLBACK_LIBRARY_PATH python3 .github/scripts/verify-release.py library builddir-shared/verify-shared/libflashrom.1.dylib
 
@@ -311,14 +313,20 @@ jobs:
           mkdir -p "$package"
           install -m 755 builddir/flashrom "$package/flashrom-macos-intel-${VERSION}"
           cp SHARED_CLI.md "$package/"
-          bash scripts/bundle-macos-libusb.sh "$package" "$package/flashrom-macos-intel-${VERSION}"
-          python3 .github/scripts/verify-release.py macos --max-deployment-target "$MACOSX_DEPLOYMENT_TARGET" "$package/flashrom-macos-intel-${VERSION}" "$package/libusb-1.0.0.dylib"
+          mkdir -p "$package/licenses/libusb"
+          cp "$MACOS_DEPS_PREFIX/share/libusb-release/"* "$package/licenses/libusb/"
+          python3 .github/scripts/verify-release.py macos --max-deployment-target "$MACOSX_DEPLOYMENT_TARGET" "$package/flashrom-macos-intel-${VERSION}"
           env -u DYLD_LIBRARY_PATH -u DYLD_FALLBACK_LIBRARY_PATH "$package/flashrom-macos-intel-${VERSION}" --version
           (cd "$package" && ditto -c -k --sequesterRsrc . "../flashrom-macos-intel-${VERSION}.zip")
           mkdir -p verify/zip
           ditto -x -k "builddir/flashrom-macos-intel-${VERSION}.zip" verify/zip
-          test -x "verify/zip/flashrom-macos-intel-${VERSION}"
-          env -u DYLD_LIBRARY_PATH -u DYLD_FALLBACK_LIBRARY_PATH "verify/zip/flashrom-macos-intel-${VERSION}" --version
+          test -z "$(find verify/zip -name '*.dylib' -print)"
+          isolated=$(mktemp -d)
+          trap 'rm -rf "$isolated"' EXIT
+          install -m 755 "verify/zip/flashrom-macos-intel-${VERSION}" "$isolated/flashrom"
+          cd "$isolated"
+          env -u DYLD_LIBRARY_PATH -u DYLD_FALLBACK_LIBRARY_PATH ./flashrom --version
+          env -u DYLD_LIBRARY_PATH -u DYLD_FALLBACK_LIBRARY_PATH ./flashrom --help
 
       - uses: actions/upload-artifact@v7.0.2
         with:

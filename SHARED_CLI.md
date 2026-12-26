@@ -19,7 +19,7 @@ MSVC x64 程序可用 `LoadLibraryA` / `GetProcAddress` 调用；macOS 用
    CH347 硬件操作还需要厂商驱动及 `CH347DLLA64.DLL`；该 DLL 由程序动态加载，
    不会被导入表扫描自动收集，应从厂商获取并放在程序目录。
    macOS 原版和 shared ZIP 均为 Intel x64，最低部署目标为 macOS 13.0。
-   两个版本都附带 libusb，请将它与可执行文件保留在同一目录。
+   原版 CLI 可单独运行。shared ZIP 请将 libflashrom.1.dylib 保留在 CLI 旁。
 2. 用包内原版 `libflashrom.h` 编译，并确保程序和库均为 x64。原版头文件
    不含 `extern "C"`，且使用 GNU `__attribute__`；下方示例在调用方处理
    MSVC 和 C++ 兼容性，不修改库的头文件。
@@ -234,7 +234,7 @@ clang++ -std=c++17 -Wall -Wextra -x c++ -I. flashrom_read.c -o read_cpp
 ```
 
 如果出现 `Library not loaded`，用 `otool -L libflashrom.1.dylib` 检查
-随包的 `libusb` 加载路径，并确认运行机器与 Intel 包的架构一致。
+动态库的加载路径，并确认运行机器与 Intel 包的架构一致。
 
 动态链接版 CLI 还需要库的部分内部符号，但这些符号不是稳定的外部接口。
 其他程序只调用 `libflashrom.h` 中声明的公共函数。

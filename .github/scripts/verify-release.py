@@ -100,21 +100,17 @@ def verify_macos(paths, maximum):
                 ["install_name_tool", "-delete_rpath", rpath, str(path)], check=True
             )
 
-    usb_name = "libusb-1.0.0.dylib"
     flashrom_name = "libflashrom.1.dylib"
-    usb_ref = f"@loader_path/{usb_name}"
     flashrom_ref = f"@executable_path/{flashrom_name}"
     for path in paths:
         print(output("otool", "-L", str(path)), flush=True)
         imports = dependencies(path)
-        if path.name in (usb_name, flashrom_name):
-            if not imports or imports.pop(0) != f"@rpath/{path.name}":
+        expected = None
+        if path.name == flashrom_name:
+            if not imports or imports.pop(0) != f"@rpath/{flashrom_name}":
                 raise RuntimeError(f"Unexpected dylib install ID: {path}")
-        expected = {
-            usb_name: None,
-            flashrom_name: usb_ref,
-            "flashrom": flashrom_ref,
-        }.get(path.name, usb_ref)
+        elif path.with_name(flashrom_name) in paths:
+            expected = flashrom_ref
         if expected and expected not in imports:
             raise RuntimeError(f"Missing required runtime import: {path}: {expected}")
         for dependency in imports:

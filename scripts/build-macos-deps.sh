@@ -26,7 +26,7 @@ printf '%s  %s\n' fea36f34f9156400209595e300840767ab1a385ede1dc7ee893015aea9c6db
 tar -xf "$archive"
 
 cd "libusb-$version"
-if ./configure --prefix="$prefix" --enable-shared --disable-static; then
+if ./configure --prefix="$prefix" --disable-shared --enable-static --with-pic; then
     :
 else
     status=$?
