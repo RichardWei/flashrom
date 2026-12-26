@@ -14,6 +14,22 @@ cp COPYING.rst README.rst "$stage/"
 git rev-parse HEAD > "$stage/COMMIT"
 meson introspect --buildoptions build > "$stage/build-options.json"
 
+verify_ch347_cli() {
+    "$@" --version
+    local help programmers
+    help=$("$@" --help)
+    programmers=$(awk '
+        /specify the programmer device. One of/ { listing = 1; next }
+        listing && /^[[:space:]]*$/ { exit }
+        listing { gsub(/[[:space:]]/, ""); printf "%s", $0 }
+    ' <<< "$help")
+    if [[ "$programmers" != ch347_spi. || "$help" == *"RPMC COMMANDS"* ]]; then
+        echo "Unexpected CH347 package CLI configuration" >&2
+        echo "$help" >&2
+        return 1
+    fi
+}
+
 case "$PLATFORM" in
     linux-*)
         # VERSION includes a leading v; prereleases must sort before releases.
@@ -56,19 +72,17 @@ EOF
         install -m 755 build/flashrom "$stage/flashrom"
         dylibbundler -b -cd -x "$stage/flashrom" -d "$stage/lib" -p '@executable_path/lib/'
         # Keep dependency notices and package provenance alongside the libraries.
-        for dependency in libusb libftdi1 openssl3; do
-            notices="$stage/licenses/$dependency"
-            mkdir -p "$notices"
-            port -q installed "$dependency" > "$notices/macports.txt"
-            work=$(port -q work "$dependency")
-            find "$work" -maxdepth 2 -type f \
-                \( -iname '*license*' -o -iname '*copying*' -o -iname '*notice*' \) \
-                -exec cp '{}' "$notices/" \;
-            if [[ $(find "$notices" -type f ! -name macports.txt | wc -l) -eq 0 ]]; then
-                echo "Missing source license for $dependency" >&2
-                exit 1
-            fi
-        done
+        notices="$stage/licenses/libusb"
+        mkdir -p "$notices"
+        port -q installed libusb > "$notices/macports.txt"
+        work=$(port -q work libusb)
+        find "$work" -maxdepth 2 -type f \
+            \( -iname '*license*' -o -iname '*copying*' -o -iname '*notice*' \) \
+            -exec cp '{}' "$notices/" \;
+        if [[ $(find "$notices" -type f ! -name macports.txt | wc -l) -eq 0 ]]; then
+            echo "Missing source license for libusb" >&2
+            exit 1
+        fi
         # Reject dependencies on package managers or the build directory.
         for binary in "$stage/flashrom" "$stage/lib/"*.dylib; do
             # dylibbundler can rewrite several build rpaths to the same
@@ -104,7 +118,7 @@ EOF
         unpacked=$(mktemp -d)
         trap 'rm -rf "$unpacked"' EXIT
         tar -xzf "dist/${name}.tar.gz" -C "$unpacked"
-        env -u DYLD_LIBRARY_PATH -u DYLD_FALLBACK_LIBRARY_PATH "$unpacked/$name/flashrom" --version
+        verify_ch347_cli env -u DYLD_LIBRARY_PATH -u DYLD_FALLBACK_LIBRARY_PATH "$unpacked/$name/flashrom"
         ;;
     windows-*)
         cp build/flashrom.exe "$stage/"
@@ -132,9 +146,12 @@ EOF
         done
         cp -R "$MINGW_PREFIX/share/licenses" "$stage/licenses"
         pacman -Q > "$stage/msys2-packages.txt"
-        # Prevent installed MSYS2 DLLs from masking incomplete packaging.
-        PATH="$system_dir" "$stage/flashrom.exe" --version
         (cd package && zip -qr "../dist/${name}.zip" "$name")
+        unpacked=$(mktemp -d)
+        trap 'rm -rf "$unpacked"' EXIT
+        unzip -q "dist/${name}.zip" -d "$unpacked"
+        # Prevent installed MSYS2 DLLs from masking incomplete packaging.
+        verify_ch347_cli env "PATH=$system_dir" "$unpacked/$name/flashrom.exe"
         ;;
     *)
         echo "Unknown platform: $PLATFORM" >&2

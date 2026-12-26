@@ -13,9 +13,6 @@ calls ``build-binaries.yml``, which builds the CLI using Meson on these runners:
    * - Linux x86-64
      - Ubuntu 24.04
      - ``.deb`` with generated runtime dependencies
-   * - macOS Apple Silicon
-     - macOS 15
-     - ``.tar.gz`` with bundled libraries
    * - macOS Intel
      - macOS 15 Intel
      - ``.tar.gz`` with bundled libraries
@@ -39,12 +36,9 @@ test this download path. Distribution without a Gatekeeper override requires
 Developer ID signing and `Apple notarization
 <https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution>`_.
 
-Builds enable Meson's ``auto`` programmer selection and RPMC. Linux includes
-PCI, USB, FTDI, J-Link and serial dependencies. macOS includes USB, FTDI and
-serial programmers; Windows also includes J-Link. Internal/PCI programmers
-are not available on macOS or Windows. USB access on Windows requires the
-appropriate device driver. The Meson configuration summary lists the actual
-programmers.
+Linux uses Meson's ``auto`` programmer selection and enables RPMC.
+The Intel macOS and Windows packages enable only the CH347 SPI programmer.
+Windows CH347 access requires the WCH driver and ``CH347DLLA64.DLL``.
 
 Linux and Windows run the unit tests using GNU linker wrapping, which is not
 available with the macOS linker. Every job smoke-tests the packaged CLI using
@@ -62,15 +56,14 @@ jobs as CI, with the version from ``VERSION`` and without a Git suffix.
 Tag names must refer to commits containing these workflows and the packaging
 script.
 
-Once all four builds pass, the workflow attaches their packages, a source
+Once all three builds pass, the workflow attaches their packages, a source
 archive of the release commit, and ``SHA256SUMS`` to that release. Only the
 asset upload job has ``contents: write``; build jobs have read-only access.
 Assets are not overwritten. If an upload partially fails, remove any assets
 uploaded by that attempt before rerunning the upload job.
 
 CI packages append the commit ID to their version. Packages include the source
-commit ID, Meson options and license information. The macOS builds compile libusb, libftdi1 and OpenSSL 3 from source using
-MacPorts. macOS and Windows packages include bundled libraries and dependency
-notices;
+commit ID, Meson options and license information. The Intel macOS build compiles libusb from source using MacPorts.
+macOS and Windows packages include bundled libraries and dependency notices.
 Linux relies on distribution packages. Dependency versions follow the runner's
 package repositories, so rebuilding a tag later is not bit-for-bit reproducible.

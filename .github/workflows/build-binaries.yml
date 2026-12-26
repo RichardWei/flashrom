@@ -24,10 +24,6 @@ jobs:
             runner: ubuntu-24.04
             shell: bash
             tests: enabled
-          - platform: macos-arm64
-            runner: macos-15
-            shell: bash
-            tests: disabled
           - platform: macos-x86_64
             runner: macos-15-intel
             shell: bash
@@ -66,16 +62,13 @@ jobs:
       - name: Install macOS dependencies
         if: runner.os == 'macOS'
         run: |
-          sudo /opt/local/bin/port -N -s -k install openssl3 libusb
-          sudo /opt/local/bin/port -N install meson ninja pkgconfig cmake dylibbundler
-          sudo /opt/local/bin/port -N -s -k install libftdi1
+          sudo /opt/local/bin/port -N install meson ninja pkgconfig dylibbundler
+          sudo /opt/local/bin/port -N -s -k install libusb
           export PKG_CONFIG_PATH=
-          export PKG_CONFIG_LIBDIR=/opt/local/libexec/openssl3/lib/pkgconfig:/opt/local/lib/pkgconfig:/opt/local/share/pkgconfig
-          for package in libusb-1.0 libftdi1 libcrypto; do
-            pcdir=$(pkg-config --variable=pcfiledir "$package")
-            [[ "$pcdir" == /opt/local/* ]]
-            pkg-config --modversion "$package"
-          done
+          export PKG_CONFIG_LIBDIR=/opt/local/lib/pkgconfig:/opt/local/share/pkgconfig
+          pcdir=$(pkg-config --variable=pcfiledir libusb-1.0)
+          [[ "$pcdir" == /opt/local/* ]] || exit 1
+          pkg-config --modversion libusb-1.0
           {
             echo "PKG_CONFIG_PATH="
             echo "PKG_CONFIG_LIBDIR=$PKG_CONFIG_LIBDIR"
@@ -89,24 +82,25 @@ jobs:
           msystem: UCRT64
           update: true
           install: >-
-            git zip
+            git zip unzip
             mingw-w64-ucrt-x86_64-gcc
             mingw-w64-ucrt-x86_64-meson
             mingw-w64-ucrt-x86_64-ninja
             mingw-w64-ucrt-x86_64-pkgconf
             mingw-w64-ucrt-x86_64-cmocka
             mingw-w64-ucrt-x86_64-libusb
-            mingw-w64-ucrt-x86_64-libftdi
-            mingw-w64-ucrt-x86_64-libjaylink
-            mingw-w64-ucrt-x86_64-openssl
 
       - name: Configure
         run: |
           git_version=enabled
           if [[ "$RELEASE_BUILD" == true ]]; then git_version=disabled; fi
+          feature_options=(-Dprogrammer=ch347_spi -Drpmc=disabled -Dcrypto=disabled)
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            feature_options=(-Dprogrammer=auto -Drpmc=enabled)
+          fi
           meson setup build --buildtype=release --default-library=static \
-            --wrap-mode=nofallback -Dprogrammer=auto -Dtests="$TESTS" \
-            -Drpmc=enabled -Duse_git_version="$git_version" \
+            --wrap-mode=nofallback "${feature_options[@]}" -Dtests="$TESTS" \
+            -Duse_git_version="$git_version" \
             -Ddocumentation=disabled -Dman-pages=disabled \
             -Dich_descriptors_tool=disabled -Dbash_completion=disabled
 
