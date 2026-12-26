@@ -202,6 +202,8 @@ jobs:
 
   macos-intel:
     runs-on: macos-15-intel
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
     steps:
       - uses: actions/checkout@v7.0.1
 
@@ -210,34 +212,32 @@ jobs:
           VERSION=$(head -n 1 VERSION)
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
 
-      - name: Install MacPorts
+      - name: Install build tools and compile libusb
         run: |
-          set -euxo pipefail
-          curl -fL --retry 3 https://github.com/macports/macports-base/releases/download/v2.12.7/MacPorts-2.12.7-15-Sequoia.pkg -o MacPorts.pkg
-          sudo installer -verbose -pkg MacPorts.pkg -target /
-          /opt/local/bin/port version
-          echo "/opt/local/bin" >> "$GITHUB_PATH"
-          echo "/opt/local/sbin" >> "$GITHUB_PATH"
-          echo "PKG_CONFIG_PATH=/opt/local/lib/pkgconfig:/opt/local/share/pkgconfig" >> "$GITHUB_ENV"
-
-      - name: Install MacPorts packages
-        run: |
-          set -euxo pipefail
-          sudo port -N selfupdate
-          sudo port -N install meson ninja pkgconfig libusb
+          set -euo pipefail
           test "$(uname -m)" = x86_64
-          clang --version
-          xcrun --show-sdk-version
-          meson --version
-          ninja --version
+          brew install meson ninja pkgconf
+          prefix="$RUNNER_TEMP/flashrom-macos-deps"
+          bash scripts/build-macos-deps.sh "$prefix"
+          export PKG_CONFIG_PATH=
+          export PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig"
+          test "$(pkg-config --variable=pcfiledir libusb-1.0)" = "$PKG_CONFIG_LIBDIR"
           pkg-config --modversion libusb-1.0
+          {
+            echo "MACOS_DEPS_PREFIX=$prefix"
+            echo "PKG_CONFIG_PATH="
+            echo "PKG_CONFIG_LIBDIR=$PKG_CONFIG_LIBDIR"
+            echo "CFLAGS=-mmacosx-version-min=$MACOSX_DEPLOYMENT_TARGET"
+            echo "CXXFLAGS=-mmacosx-version-min=$MACOSX_DEPLOYMENT_TARGET"
+            echo "LDFLAGS=-mmacosx-version-min=$MACOSX_DEPLOYMENT_TARGET -Wl,-headerpad_max_install_names"
+          } >> "$GITHUB_ENV"
 
       - name: Configure original CLI
         run: |
           set -euxo pipefail
           meson setup builddir \
             -Dprogrammer=ch347_spi \
-            -Drpmc=disabled \
+            -Drpmc=disabled -Dcrypto=disabled \
             -Ddefault_library=static \
             -Dtests=disabled -Ddocumentation=disabled -Dman-pages=disabled
 
@@ -251,7 +251,7 @@ jobs:
           set -euxo pipefail
           meson setup builddir-shared \
             -Dprogrammer=ch347_spi \
-            -Drpmc=disabled \
+            -Drpmc=disabled -Dcrypto=disabled \
             -Ddefault_library=shared \
             -Dcli_link_mode=shared \
             -Dtests=disabled -Ddocumentation=disabled -Dman-pages=disabled
@@ -292,7 +292,8 @@ jobs:
           otool -L "$package/flashrom" | grep -F '@executable_path/libflashrom.1.dylib'
           nm -gU "$package/libflashrom.1.dylib" | grep -F '_flashrom_init'
           nm -gU "$package/libflashrom.1.dylib" | grep -F '_flashrom_image_read'
-          python3 .github/scripts/verify-release.py macos "$package/flashrom" "$package/libflashrom.1.dylib"
+          bash scripts/bundle-macos-libusb.sh "$package" "$package/libflashrom.1.dylib"
+          python3 .github/scripts/verify-release.py macos --max-deployment-target "$MACOSX_DEPLOYMENT_TARGET" "$package/flashrom" "$package/libflashrom.1.dylib" "$package/libusb-1.0.0.dylib"
           env -u DYLD_LIBRARY_PATH -u DYLD_FALLBACK_LIBRARY_PATH "$package/flashrom" --version
           (cd "$package" && ditto -c -k --sequesterRsrc . "../flashrom-macos-intel-shared-${VERSION}.zip")
           mkdir -p builddir-shared/verify-shared
@@ -307,7 +308,8 @@ jobs:
           mkdir -p "$package"
           install -m 755 builddir/flashrom "$package/flashrom-macos-intel-${VERSION}"
           cp SHARED_CLI.md "$package/"
-          python3 .github/scripts/verify-release.py macos "$package/flashrom-macos-intel-${VERSION}"
+          bash scripts/bundle-macos-libusb.sh "$package" "$package/flashrom-macos-intel-${VERSION}"
+          python3 .github/scripts/verify-release.py macos --max-deployment-target "$MACOSX_DEPLOYMENT_TARGET" "$package/flashrom-macos-intel-${VERSION}" "$package/libusb-1.0.0.dylib"
           env -u DYLD_LIBRARY_PATH -u DYLD_FALLBACK_LIBRARY_PATH "$package/flashrom-macos-intel-${VERSION}" --version
           (cd "$package" && ditto -c -k --sequesterRsrc . "../flashrom-macos-intel-${VERSION}.zip")
           mkdir -p verify/zip

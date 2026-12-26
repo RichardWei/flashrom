@@ -55,9 +55,8 @@ require third-party runtime libraries.
 * **Windows x64** — Keep the packaged DLLs next to the executable. Install the
   WCH driver and obtain ``CH347DLLA64.DLL`` from WCH. Place it beside the
   executable. Both package variants require it for CH347 operations.
-* **Intel macOS** — Install MacPorts libusb with
-  ``sudo port install libusb``. Both package variants load it from
-  ``/opt/local/lib``.
+* **Intel macOS** — Both ZIPs target macOS 13.0 or later and bundle libusb.
+  Keep the packaged libraries beside the executable.
 
 Read a backup
 ~~~~~~~~~~~~~
@@ -154,8 +153,8 @@ flashrom 可检测、读取、写入、验证和擦除闪存芯片。本 fork �
 * **Windows x64**：保留与可执行文件同目录的包内 DLL。安装 WCH 驱动，
   从 WCH 获取 ``CH347DLLA64.DLL``，并将其放在可执行文件旁。两个版本
   执行 CH347 操作时都需要该 DLL。
-* **Intel macOS**：运行 ``sudo port install libusb`` 安装 MacPorts 的
-  libusb。两个版本均从 ``/opt/local/lib`` 加载该依赖。
+* **Intel macOS**：两个 ZIP 的最低部署目标均为 macOS 13.0，并随包提供 libusb。
+  请将包内动态库保留在可执行文件旁。
 
 读取备份
 ~~~~~~~~

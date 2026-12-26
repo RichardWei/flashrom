@@ -52,12 +52,44 @@ def dependencies(path):
     return [line.strip().split(" (compatibility version", 1)[0] for line in lines]
 
 
-def verify_macos(paths):
-    """Remove build rpaths, check the dependency closure, and ad-hoc sign copies."""
+def deployment_version(value):
+    if not re.fullmatch(r"[0-9]+(?:\.[0-9]+){0,2}", value):
+        raise ValueError(f"Invalid deployment version: {value}")
+    parts = tuple(map(int, value.split(".")))
+    return parts + (0,) * (3 - len(parts))
+
+
+def verify_deployment_target(path, maximum):
+    commands = output("vtool", "-show-build", str(path))
+    versions = []
+    for command in re.split(r"(?m)^Load command \d+\s*$", commands):
+        if re.search(r"(?m)^\s*cmd LC_BUILD_VERSION\s*$", command):
+            if not re.search(r"(?m)^\s*platform MACOS\s*$", command):
+                raise RuntimeError(f"Non-macOS build platform: {path}")
+            field = "minos"
+        elif re.search(r"(?m)^\s*cmd LC_VERSION_MIN_MACOSX\s*$", command):
+            field = "version"
+        else:
+            continue
+        match = re.search(rf"(?m)^\s*{field} (\S+)\s*$", command)
+        if not match:
+            raise RuntimeError(f"Missing deployment target: {path}")
+        versions.append(match[1])
+    if not versions:
+        raise RuntimeError(f"Missing macOS deployment target: {path}")
+    for version in versions:
+        print(f"macOS deployment target: {path}: {version}", flush=True)
+        if deployment_version(version) > maximum:
+            raise RuntimeError(f"Incompatible macOS deployment target: {path}: {version}")
+
+
+def verify_macos(paths, maximum):
+    """Check the staged Mach-O files, remove build rpaths, and ad-hoc sign them."""
     paths = [path.resolve(strict=True) for path in paths]
     for path in paths:
         if output("lipo", "-archs", str(path)) != "x86_64":
             raise RuntimeError(f"Expected an Intel x64 binary: {path}")
+        verify_deployment_target(path, maximum)
         load_commands = output("otool", "-l", str(path))
         rpaths = re.findall(
             r"cmd LC_RPATH\s+cmdsize \d+\s+path (.*?) \(offset \d+\)",
@@ -68,32 +100,29 @@ def verify_macos(paths):
                 ["install_name_tool", "-delete_rpath", rpath, str(path)], check=True
             )
 
-    queue = list(paths)
-    visited = set()
-    while queue:
-        path = queue.pop()
-        if path in visited:
-            continue
-        visited.add(path)
+    usb_name = "libusb-1.0.0.dylib"
+    flashrom_name = "libflashrom.1.dylib"
+    usb_ref = f"@loader_path/{usb_name}"
+    flashrom_ref = f"@executable_path/{flashrom_name}"
+    for path in paths:
         print(output("otool", "-L", str(path)), flush=True)
-        for dependency in dependencies(path):
+        imports = dependencies(path)
+        if path.name in (usb_name, flashrom_name):
+            if not imports or imports.pop(0) != f"@rpath/{path.name}":
+                raise RuntimeError(f"Unexpected dylib install ID: {path}")
+        expected = {
+            usb_name: None,
+            flashrom_name: usb_ref,
+            "flashrom": flashrom_ref,
+        }.get(path.name, usb_ref)
+        if expected and expected not in imports:
+            raise RuntimeError(f"Missing required runtime import: {path}: {expected}")
+        for dependency in imports:
             if dependency.startswith(("/usr/lib/", "/System/Library/")):
                 continue
-            if dependency == "@rpath/libflashrom.1.dylib" and path.name == "libflashrom.1.dylib":
-                continue  # The dylib's own install ID, not an imported dependency.
-            if dependency == "@executable_path/libflashrom.1.dylib" and path.name == "flashrom":
-                target = path.parent / "libflashrom.1.dylib"
-                if target not in paths:
-                    raise RuntimeError(f"Missing package library: {target}")
-                queue.append(target)
+            if dependency == expected and path.with_name(dependency.split("/")[-1]) in paths:
                 continue
-            if dependency == "/opt/local/lib/libusb-1.0.0.dylib":
-                target = Path(dependency).resolve(strict=True)
-                if output("lipo", "-archs", str(target)).split().count("x86_64") != 1:
-                    raise RuntimeError(f"libusb has no Intel x64 slice: {target}")
-                queue.append(target)
-                continue
-            raise RuntimeError(f"Unexpected runtime dependency: {path}: {dependency}")
+            raise RuntimeError(f"Unexpected or missing runtime dependency: {path}: {dependency}")
 
     for path in paths:
         subprocess.run(["codesign", "--force", "--sign", "-", str(path)], check=True)
@@ -104,12 +133,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("library").add_argument("path", type=Path)
-    commands.add_parser("macos").add_argument("paths", type=Path, nargs="+")
+    macos = commands.add_parser("macos")
+    macos.add_argument("--max-deployment-target", required=True, type=deployment_version)
+    macos.add_argument("paths", type=Path, nargs="+")
     args = parser.parse_args()
     if args.command == "library":
         verify_library(args.path)
     else:
-        verify_macos(args.paths)
+        verify_macos(args.paths, args.max_deployment_target)
 
 
 if __name__ == "__main__":

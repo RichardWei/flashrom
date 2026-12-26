@@ -18,9 +18,8 @@ MSVC x64 程序可用 `LoadLibraryA` / `GetProcAddress` 调用；macOS 用
    保留包内文件。Windows 10/11 内置 UCRT；旧系统需要另行部署 UCRT。
    CH347 硬件操作还需要厂商驱动及 `CH347DLLA64.DLL`；该 DLL 由程序动态加载，
    不会被导入表扫描自动收集，应从厂商获取并放在程序目录。
-   macOS 原版和 shared ZIP 均为 Intel x64，需要安装 MacPorts
-   `libusb`：`sudo port install libusb`，运行时从 `/opt/local/lib` 加载；
-   macOS ZIP 不包含 libusb，不能视为独立运行包。
+   macOS 原版和 shared ZIP 均为 Intel x64，最低部署目标为 macOS 13.0。
+   两个版本都附带 libusb，请将它与可执行文件保留在同一目录。
 2. 用包内原版 `libflashrom.h` 编译，并确保程序和库均为 x64。原版头文件
    不含 `extern "C"`，且使用 GNU `__attribute__`；下方示例在调用方处理
    MSVC 和 C++ 兼容性，不修改库的头文件。
@@ -32,14 +31,14 @@ MSVC x64 程序可用 `LoadLibraryA` / `GetProcAddress` 调用；macOS 用
 
 ## 发布构建与验证
 
-Actions 使用 Windows Server 2025 + UCRT64，以及 macOS 15 Intel + MacPorts。
+Actions 使用 Windows Server 2025 + UCRT64，以及 macOS 15 Intel。
 两端只启用 `ch347_spi`，关闭 RPMC、单元测试和 HTML/man 文档生成；原版 CLI
 静态链接 libflashrom，共享版使用 `default_library=shared` 和 `cli_link_mode=shared`。
 Windows 的依赖库也使用 UCRT64 版本，不能混入旧 MINGW64 目标文件或静态库。
 
 发布前会编译并链接下方 C/C++ 示例，在解压后的包上运行 CLI `--version`，
 检查动态库公共符号并调用 `flashrom_init` / `flashrom_shutdown`。Windows 验证
-会限制 PATH；macOS 检查 Intel 架构及动态库加载路径。上述验证不初始化编程器，
+会限制 PATH；macOS 检查 Intel 架构、最低系统版本及动态库加载路径。上述验证不初始化编程器，
 不代表 CH347 硬件探测、读取、写入或擦除已通过测试。
 
 ## C / C++ 通用示例：读取 CH347 芯片
@@ -235,7 +234,7 @@ clang++ -std=c++17 -Wall -Wextra -x c++ -I. flashrom_read.c -o read_cpp
 ```
 
 如果出现 `Library not loaded`，用 `otool -L libflashrom.1.dylib` 检查
-MacPorts `libusb` 依赖，并确认运行机器与 Intel 包的架构一致。
+随包的 `libusb` 加载路径，并确认运行机器与 Intel 包的架构一致。
 
 动态链接版 CLI 还需要库的部分内部符号，但这些符号不是稳定的外部接口。
 其他程序只调用 `libflashrom.h` 中声明的公共函数。
