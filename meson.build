@@ -145,6 +145,7 @@ libusb1    = dependency('libusb-1.0', required : group_usb)
 libftdi1   = dependency('libftdi1', required : group_ftdi)
 libjaylink = dependency('libjaylink', required : group_jlink, version : '>=0.3.0')
 libcrypto = dependency('libcrypto',
+        method : get_option('libcrypto_method'),
         required : get_option('crypto').enabled() or get_option('rpmc').enabled(),
         version : '>=3.0.0')
 

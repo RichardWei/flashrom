@@ -241,7 +241,7 @@ jobs:
           set -euxo pipefail
           meson setup builddir \
             -Dprogrammer=ch347_spi \
-            -Dprefer_static=true \
+            -Dprefer_static=true -Dlibcrypto_method=pkg-config \
             -Dtests=disabled -Ddocumentation=disabled -Dman-pages=disabled
 
       - name: Build original CLI
@@ -254,7 +254,7 @@ jobs:
           set -euxo pipefail
           meson setup builddir-shared \
             -Dprogrammer=ch347_spi \
-            -Dprefer_static=true \
+            -Dprefer_static=true -Dlibcrypto_method=pkg-config \
             -Ddefault_library=shared \
             -Dcli_link_mode=shared \
             -Dtests=disabled -Ddocumentation=disabled -Dman-pages=disabled
