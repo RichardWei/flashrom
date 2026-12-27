@@ -20,6 +20,10 @@
 struct ch347_spi_data {
 	struct libusb_device_handle *handle;
 	int interface;
+#ifdef __APPLE__
+	bool interface_claimed;
+	bool driver_detached;
+#endif
 };
 
 struct device_speeds {
@@ -105,8 +109,15 @@ static int ch347_spi_shutdown(void *data)
 #else
 	struct ch347_spi_data *ch347_data = data;
 	int spi_interface = ch347_data->interface;
+#ifdef __APPLE__
+	if (ch347_data->interface_claimed)
+		libusb_release_interface(ch347_data->handle, spi_interface);
+	if (ch347_data->driver_detached)
+		libusb_attach_kernel_driver(ch347_data->handle, spi_interface);
+#else
 	libusb_release_interface(ch347_data->handle, spi_interface);
 	libusb_attach_kernel_driver(ch347_data->handle, spi_interface);
+#endif
 	libusb_close(ch347_data->handle);
 	libusb_exit(NULL);
 #endif
@@ -480,6 +491,19 @@ static int ch347_spi_init(const struct programmer_cfg *cfg)
 		return 1;
 	}
 
+#ifdef __APPLE__
+	/* Capturing the whole USB device may require privileges on macOS. */
+	ret = libusb_claim_interface(ch347_data->handle, ch347_data->interface);
+	if (ret == LIBUSB_ERROR_BUSY || ret == LIBUSB_ERROR_ACCESS) {
+		int detach_ret = libusb_detach_kernel_driver(ch347_data->handle, ch347_data->interface);
+		if (detach_ret == 0 || detach_ret == LIBUSB_ERROR_NOT_FOUND) {
+			ch347_data->driver_detached = detach_ret == 0;
+			ret = libusb_claim_interface(ch347_data->handle, ch347_data->interface);
+		} else {
+			msg_pwarn("Cannot detach the existing USB driver: %s\n", libusb_error_name(detach_ret));
+		}
+	}
+#else
 	ret = libusb_detach_kernel_driver(ch347_data->handle, ch347_data->interface);
 	if (ret != 0 && ret != LIBUSB_ERROR_NOT_FOUND)
 		msg_pwarn("Cannot detach the existing USB driver. Claiming the interface "
@@ -487,12 +511,16 @@ static int ch347_spi_init(const struct programmer_cfg *cfg)
 			 libusb_error_name(ret));
 
 	ret = libusb_claim_interface(ch347_data->handle, ch347_data->interface);
+#endif
 	if (ret != 0) {
 		msg_perr("Failed to claim interface %d: '%s'\n", ch347_data->interface,
 			libusb_error_name(ret));
 		goto error_exit;
 	}
 
+#ifdef __APPLE__
+	ch347_data->interface_claimed = true;
+#endif
 	struct libusb_device *dev;
 	if (!(dev = libusb_get_device(ch347_data->handle))) {
 		msg_perr("Failed to get device from device handle.\n");

@@ -14,6 +14,22 @@ cp COPYING.rst README.rst "$stage/"
 git rev-parse HEAD > "$stage/COMMIT"
 meson introspect --buildoptions build > "$stage/build-options.json"
 
+verify_ch347_cli() {
+    "$@" --version
+    local help programmers
+    help=$("$@" --help)
+    programmers=$(awk '
+        /specify the programmer device. One of/ { listing = 1; next }
+        listing && /^[[:space:]]*$/ { exit }
+        listing { gsub(/[[:space:]]/, ""); printf "%s", $0 }
+    ' <<< "$help")
+    if [[ "$programmers" != ch347_spi. || "$help" == *"RPMC COMMANDS"* ]]; then
+        echo "Unexpected CH347 package CLI configuration" >&2
+        echo "$help" >&2
+        return 1
+    fi
+}
+
 case "$PLATFORM" in
     linux-*)
         # VERSION includes a leading v; prereleases must sort before releases.
@@ -56,17 +72,20 @@ EOF
         install -m 755 build/flashrom "$stage/flashrom"
         dylibbundler -b -cd -x "$stage/flashrom" -d "$stage/lib" -p '@executable_path/lib/'
         # Keep dependency notices and package provenance alongside the libraries.
-        for formula in libusb libftdi openssl@3; do
-            prefix=$(brew --prefix "$formula")
-            mkdir -p "$stage/licenses/$formula"
-            find "$prefix/" -maxdepth 1 -type f \
-                \( -iname '*license*' -o -iname '*copying*' -o -iname '*notice*' \) \
-                -exec cp '{}' "$stage/licenses/$formula/" \;
-            brew info --json=v2 "$formula" > "$stage/licenses/$formula/homebrew.json"
-        done
-        # Reject dependencies on Homebrew or the build directory after bundling.
+        notices="$stage/licenses/libusb"
+        mkdir -p "$notices"
+        port -q installed libusb > "$notices/macports.txt"
+        work=$(port -q work libusb)
+        find "$work" -maxdepth 2 -type f \
+            \( -iname '*license*' -o -iname '*copying*' -o -iname '*notice*' \) \
+            -exec cp '{}' "$notices/" \;
+        if [[ $(find "$notices" -type f ! -name macports.txt | wc -l) -eq 0 ]]; then
+            echo "Missing source license for libusb" >&2
+            exit 1
+        fi
+        # Reject dependencies on package managers or the build directory.
         for binary in "$stage/flashrom" "$stage/lib/"*.dylib; do
-            # dylibbundler can rewrite several Homebrew rpaths to the same
+            # dylibbundler can rewrite several build rpaths to the same
             # path. Recent dyld versions reject these duplicate LC_RPATHs.
             rpaths=$(otool -l "$binary" | awk '
                 $1 == "cmd" && $2 == "LC_RPATH" {
@@ -79,8 +98,14 @@ EOF
                 rpaths=$((rpaths - 1))
             done
             dependencies=$(otool -L "$binary")
-            if printf '%s\n' "$dependencies" | tail -n +2 | grep -E '/(opt/homebrew|usr/local|Users)/'; then
+            if printf '%s\n' "$dependencies" | tail -n +2 | grep -E '/(opt/local|opt/homebrew|usr/local|Users|private|var)/'; then
                 echo "Unbundled dependency in $binary" >&2
+                exit 1
+            fi
+            load_commands=$(otool -l "$binary")
+            if awk '$1 == "cmd" && $2 == "LC_RPATH" { getline; getline; print $2 }' \
+                <<< "$load_commands" | grep '^/'; then
+                echo "Absolute runtime search path in $binary" >&2
                 exit 1
             fi
             # Bundling changes Mach-O load commands and invalidates signatures.
@@ -89,8 +114,11 @@ EOF
             codesign --force --sign - "$binary"
             codesign --verify --strict "$binary"
         done
-        "$stage/flashrom" --version
         tar -czf "dist/${name}.tar.gz" -C package "$name"
+        unpacked=$(mktemp -d)
+        trap 'rm -rf "$unpacked"' EXIT
+        tar -xzf "dist/${name}.tar.gz" -C "$unpacked"
+        verify_ch347_cli env -u DYLD_LIBRARY_PATH -u DYLD_FALLBACK_LIBRARY_PATH "$unpacked/$name/flashrom"
         ;;
     windows-*)
         cp build/flashrom.exe "$stage/"
@@ -118,9 +146,12 @@ EOF
         done
         cp -R "$MINGW_PREFIX/share/licenses" "$stage/licenses"
         pacman -Q > "$stage/msys2-packages.txt"
-        # Prevent installed MSYS2 DLLs from masking incomplete packaging.
-        PATH="$system_dir" "$stage/flashrom.exe" --version
         (cd package && zip -qr "../dist/${name}.zip" "$name")
+        unpacked=$(mktemp -d)
+        trap 'rm -rf "$unpacked"' EXIT
+        unzip -q "dist/${name}.zip" -d "$unpacked"
+        # Prevent installed MSYS2 DLLs from masking incomplete packaging.
+        verify_ch347_cli env "PATH=$system_dir" "$unpacked/$name/flashrom.exe"
         ;;
     *)
         echo "Unknown platform: $PLATFORM" >&2
